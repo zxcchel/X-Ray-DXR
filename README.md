@@ -83,7 +83,7 @@ X-Ray DXR is an independent solo project. Any financial support directly acceler
 * **Runtime:** [Microsoft Visual C++ Redistributable 2015-2022 (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe)
 
 ### Reference Performance
-* **RTX 3080 (10 GB):** **75–85 FPS** at **1080p** (DLSS-RR upscaling from **720p**) with **2 bounces** and **2 samples**.
+* **RTX 3080 (10 GB):** **65–85 FPS** at **1080p** (DLSS-RR upscaling from **720p**) with **2 bounces** and **2 samples**.
 
 ---
 
