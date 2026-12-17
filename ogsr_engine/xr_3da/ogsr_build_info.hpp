@@ -1,0 +1,3 @@
+#define BUILD_DATE "16.12.2026"
+#define BUILD_TIME "03:12:08"
+#define BUILD_YEAR "2026"

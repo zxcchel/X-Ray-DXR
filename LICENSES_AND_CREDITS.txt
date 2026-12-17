@@ -1,0 +1,72 @@
+================================================================================
+X-Ray DXR — Licenses, Third-Party Notices & Credits
+================================================================================
+
+1. X-Ray DXR Renderer Module (xrDXR.dll & compiled dxr_shaders/*.cso)
+--------------------------------------------------------------------------------
+Copyright (c) 2026 X-Ray DXR Author. All rights reserved.
+
+The binary module xrDXR.dll and compiled shader bytecode (.cso) are currently
+distributed in binary form for free, non-commercial use with S.T.A.L.K.E.R.:
+Shadow of Chernobyl. Commercial use, resale, or reverse engineering is not
+permitted. Full source code will be released publicly at a later stage.
+
+
+2. Acknowledgments & OGSR-Engine / GSC Game World License
+--------------------------------------------------------------------------------
+Special thanks to the OGSR-Engine Team (KRodin and all contributors) for the
+open-source 64-bit X-Ray Engine fork that made X-Ray DXR possible, and to
+GSC Game World for S.T.A.L.K.E.R. and the X-Ray Engine.
+
+All modified OGSR-Engine source code is published openly in accordance with
+the OGSR-Engine / GSC Game World license below:
+
+All source code included with this distribution, unless declared otherwise,
+is commercial GSC Game World proprietary code.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+this list of conditions and the following disclaimer in the documentation
+and/or other materials provided with the distribution.
+
+3. Neither binary nor source code redistributions may be used for any
+commercial purposes.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+
+3. NVIDIA DLSS / Ray Reconstruction SDK (nvngx_dlssd.dll)
+--------------------------------------------------------------------------------
+This software contains source code provided by NVIDIA Corporation.
+
+The file nvngx_dlssd.dll is proprietary software owned by NVIDIA Corporation
+and is redistributed in unmodified, officially signed form as part of X-Ray DXR
+under the NVIDIA RTX SDKs License.
+
+- NVIDIA Corporation does not sponsor, endorse, or affiliate with X-Ray DXR.
+- Users may not reverse engineer, decompile, disassemble, modify, or
+  redistribute nvngx_dlssd.dll separately from this application.
+- NVIDIA SDK binaries and headers are strictly excluded from any open-source
+  license applied to other parts of this project.
+
+
+4. Third-Party Open-Source Libraries
+--------------------------------------------------------------------------------
+- Dear ImGui — MIT License
+  Copyright (c) 2014-2026 Omar Cornut
+  https://github.com/ocornut/imgui
+
+- Additional open-source libraries bundled with OGSR-Engine (AMD FidelityFX SDK,
+  DirectXMesh, LuaJIT, OpenAL Soft, FreeImage, etc.) remain governed by their
+  respective licenses in the OGSR-Engine repository.
