@@ -60,15 +60,17 @@ X-Ray DXR is an independent solo project. Any financial support directly acceler
 ### Mod Showcase
 | | |
 | :---: | :---: |
-| <!-- Drag & drop Shot 1 here --> | <!-- Drag & drop Shot 2 here --> |
-| <!-- Drag & drop Shot 3 here --> | <!-- Drag & drop Shot 4 here --> |
+| <img width="1919" height="1063" alt="1233333" src="https://github.com/user-attachments/assets/9a23001b-3800-4642-8b6f-69f4185cece4" /> |
+| <img width="1919" height="1079" alt="f1ec57a7-3194-4012-b8ad-febe4d8382cf" src="https://github.com/user-attachments/assets/e1c1419b-ba33-46b8-9c68-8857e88a3219" /> |
+| <img width="1919" height="1079" alt="8632cfbb-9e84-4890-9f93-4adadb3b0480" src="https://github.com/user-attachments/assets/355ec7f3-9aeb-423d-b8d6-e2dcb0206dc0" /> |
+| <img width="1919" height="1079" alt="efc791d3-1d8e-4cfc-ab0a-315efdfe3267" src="https://github.com/user-attachments/assets/84927c97-7696-4f0f-8eec-2a0e345a77e0" /> |
 
 ### Before / After
 | Vanilla / Raster | X-Ray DXR (Path Tracing) |
 | :---: | :---: |
-| <!-- Drag & drop Before 1 here --> | <!-- Drag & drop After 1 here --> |
-| <!-- Drag & drop Before 2 here --> | <!-- Drag & drop After 2 here --> |
-| <!-- Drag & drop Before 3 here --> | <!-- Drag & drop After 3 here --> |
+| <img width="1919" height="1079" alt="1f9c60ac-2796-478e-b386-33df7a07d536" src="https://github.com/user-attachments/assets/e0ee10c6-4119-49cc-b813-ac05d7924af2" />> | <img width="1919" height="1079" alt="cfd06e32-948b-458a-a8a1-423735c2fa90" src="https://github.com/user-attachments/assets/f468fe40-f024-4eb7-af2f-1f8a1eeaa336" /> |
+| <img width="1280" height="710" alt="a108c9f4-827c-4f1a-b944-27c8c3e68a97" src="https://github.com/user-attachments/assets/2f89bbb7-ac05-4ea6-ad00-e6037040413f" /> | <img width="1919" height="1047" alt="b49b891c-5dac-4a9d-b0f1-9bc446f06c53" src="https://github.com/user-attachments/assets/add61058-14a6-43b5-937c-1b57c5c3e71d" /> |
+| <img width="1919" height="1045" alt="b180dfea-5ded-4e81-bfd7-82b41e7b738a" src="https://github.com/user-attachments/assets/be3e0622-b984-4bde-b2c5-61a88de4d30f" /> | <img width="1919" height="1058" alt="d38407b4-01be-4581-958c-86661612998e" src="https://github.com/user-attachments/assets/b15b7516-a923-4a36-8c71-366af96c3d85" /> |
 
 ---
 
