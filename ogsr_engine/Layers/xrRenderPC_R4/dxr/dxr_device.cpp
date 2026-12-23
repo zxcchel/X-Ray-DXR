@@ -39,8 +39,15 @@ struct CXR_DXR::Impl
     PFN_DXR_IsEnabled         fnEnabled{nullptr};
     PFN_DXR_SetEnabled        fnSetEnabled{nullptr};
     PFN_DXR_PollHotkeys       fnPoll{nullptr};
-    PFN_DXR_ReloadShaders     fnReload{nullptr};
-    PFN_DXR_RenderFrame       fnRender{nullptr};
+    PFN_DXR_ReloadShaders         fnReload{nullptr};
+    PFN_DXR_RenderFrame           fnRender{nullptr};
+    PFN_DXR_HasNativeSwapChain    fnHasSwapChain{nullptr};
+    PFN_DXR_GetSharedBackbuffer11 fnGetBackbuf11{nullptr};
+    PFN_DXR_ResizeSwapChain       fnResizeSwapChain{nullptr};
+    PFN_DXR_WaitFrameLatency      fnWaitLatency{nullptr};
+    PFN_DXR_Present               fnPresent{nullptr};
+    PFN_DXR_LatencyMarker         fnLatencyMarker{nullptr};
+    PFN_DXR_IsFrameGenActive      fnIsFgActive{nullptr};
 };
 
 CXR_DXR& CXR_DXR::Get()
@@ -49,7 +56,8 @@ CXR_DXR& CXR_DXR::Get()
     return s_instance;
 }
 
-bool CXR_DXR::Initialize(ID3D11Device* d3d11Device, ID3D11DeviceContext* d3d11ImmCtx, IDXGIAdapter1* adapter)
+bool CXR_DXR::Initialize(ID3D11Device* d3d11Device, ID3D11DeviceContext* d3d11ImmCtx, IDXGIAdapter1* adapter,
+                         HWND hwnd, u32 width, u32 height, u32 bufferCount)
 {
     if (m_initialized) return true;
     m_impl = xr_new<Impl>();
@@ -67,6 +75,9 @@ bool CXR_DXR::Initialize(ID3D11Device* d3d11Device, ID3D11DeviceContext* d3d11Im
         fn = reinterpret_cast<std::remove_reference_t<decltype(fn)>>(GetProcAddress(m_impl->hDll, name));
         if (!fn) Msg("! [DXR] Missing export %s in xrDXR.dll", name);
         return fn != nullptr;
+    };
+    auto loadOpt = [&](auto& fn, const char* name) {
+        fn = reinterpret_cast<std::remove_reference_t<decltype(fn)>>(GetProcAddress(m_impl->hDll, name));
     };
 
     const bool ok =
@@ -87,13 +98,26 @@ bool CXR_DXR::Initialize(ID3D11Device* d3d11Device, ID3D11DeviceContext* d3d11Im
 
     if (!ok) { FreeLibrary(m_impl->hDll); xr_delete(m_impl); return false; }
 
+    loadOpt(m_impl->fnHasSwapChain,    "DXR_HasNativeSwapChain");
+    loadOpt(m_impl->fnGetBackbuf11,    "DXR_GetSharedBackbuffer11");
+    loadOpt(m_impl->fnResizeSwapChain, "DXR_ResizeSwapChain");
+    loadOpt(m_impl->fnWaitLatency,     "DXR_WaitFrameLatency");
+    loadOpt(m_impl->fnPresent,         "DXR_Present");
+    loadOpt(m_impl->fnLatencyMarker,   "DXR_LatencyMarker");
+    loadOpt(m_impl->fnIsFgActive,      "DXR_IsFrameGenActive");
+
     DXRInitParams initP{};
-    initP.d3d11Device = d3d11Device;
-    initP.d3d11ImmCtx = d3d11ImmCtx;
-    initP.adapter = adapter;
-    initP.logFn = &OGSRLogBridge;
-    initP.useDebugLayer = !!strstr(Core.Params, "-dxrdbg");
-    initP.startDisabled = !!strstr(Core.Params, "-nodxr");
+    initP.d3d11Device         = d3d11Device;
+    initP.d3d11ImmCtx         = d3d11ImmCtx;
+    initP.adapter             = adapter;
+    initP.logFn               = &OGSRLogBridge;
+    initP.useDebugLayer       = !!strstr(Core.Params, "-dxrdbg");
+    initP.startDisabled       = !!strstr(Core.Params, "-nodxr");
+    initP.hwnd                = hwnd;
+    initP.width               = width;
+    initP.height              = height;
+    initP.bufferCount         = bufferCount;
+    initP.enableDx12SwapChain = !strstr(Core.Params, "-nodx12sc");
 
     if (!m_impl->fnInit(&initP)) { FreeLibrary(m_impl->hDll); xr_delete(m_impl); return false; }
     m_initialized = true;
@@ -113,6 +137,47 @@ void CXR_DXR::Shutdown()
 
 void CXR_DXR::OnBeforeResize() { if (m_impl && m_impl->fnResize) m_impl->fnResize(); }
 void CXR_DXR::OnLevelUnload()  { if (m_impl && m_impl->fnUnload) m_impl->fnUnload(); }
+
+bool CXR_DXR::HasNativeSwapChain() const
+{
+    return m_initialized && m_impl && m_impl->fnHasSwapChain && m_impl->fnHasSwapChain();
+}
+
+ID3D11Texture2D* CXR_DXR::GetSharedBackbuffer11() const
+{
+    return (m_initialized && m_impl && m_impl->fnGetBackbuf11) ? m_impl->fnGetBackbuf11() : nullptr;
+}
+
+bool CXR_DXR::ResizeSwapChain(u32 width, u32 height, u32 bufferCount)
+{
+    return (m_initialized && m_impl && m_impl->fnResizeSwapChain)
+        ? m_impl->fnResizeSwapChain(width, height, bufferCount)
+        : false;
+}
+
+void CXR_DXR::WaitFrameLatency()
+{
+    if (m_initialized && m_impl && m_impl->fnWaitLatency)
+        m_impl->fnWaitLatency();
+}
+
+bool CXR_DXR::Present(bool vsync, bool isMenuOrLoading)
+{
+    return (m_initialized && m_impl && m_impl->fnPresent)
+        ? m_impl->fnPresent(vsync, isMenuOrLoading)
+        : false;
+}
+
+void CXR_DXR::LatencyMarker(u32 markerType, u64 frameId)
+{
+    if (m_initialized && m_impl && m_impl->fnLatencyMarker)
+        m_impl->fnLatencyMarker(markerType, frameId);
+}
+
+bool CXR_DXR::IsFrameGenActive() const
+{
+    return m_initialized && m_impl && m_impl->fnIsFgActive && m_impl->fnIsFgActive();
+}
 
 void CXR_DXR::UploadLevelVB(u32 vbIdx, const D3DVERTEXELEMENT9* dcl, const BYTE* rawData, u32 vertCount, u32 vertStride)
 {

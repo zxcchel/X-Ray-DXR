@@ -251,6 +251,8 @@ void CRenderDevice::on_idle()
 
         // if (b_is_Active)
         {
+            if (m_pRender)
+                m_pRender->LatencyMarker(1u /*DXR_MARKER_SIMULATION_START*/, static_cast<u64>(dwFrame) + 1ull);
             FrameMove();
         }
 
@@ -262,6 +264,8 @@ void CRenderDevice::on_idle()
         }
 
         OnCameraUpdated(false);
+        if (m_pRender)
+            m_pRender->LatencyMarker(2u /*DXR_MARKER_SIMULATION_END*/, static_cast<u64>(dwFrame));
 
         const auto SecondThreadStartTime = std::chrono::high_resolution_clock::now();
 
@@ -395,6 +399,9 @@ void CRenderDevice::message_loop()
 
     while (msg.message != WM_QUIT)
     {
+        if (m_pRender && b_is_Ready && b_is_Active && g_loading_events.empty())
+            m_pRender->LatencyMarker(0u /*DXR_MARKER_SLEEP*/, static_cast<u64>(dwFrame) + 1ull);
+
         // Разбираем всю очередь сообщений за кадр, а не по одному - иначе ввод (WM_MOUSEMOVE и т.п.) отстаёт на N кадров
         while (PeekMessage(&msg, nullptr, 0U, 0U, PM_REMOVE))
         {

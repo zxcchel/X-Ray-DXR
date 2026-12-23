@@ -2,6 +2,7 @@
 
 #include "dxRenderDeviceRender.h"
 #include "ResourceManager.h"
+#include "dxr/dxr_device.h"
 
 #define USE_RENDERDOC
 
@@ -191,3 +192,8 @@ void dxRenderDeviceRender::OnAssetsChanged()
 }
 
 IResourceManager* dxRenderDeviceRender::GetResourceManager() const { return Resources; }
+
+void dxRenderDeviceRender::LatencyMarker(u32 markerType, u64 frameId)
+{
+    CXR_DXR::Get().LatencyMarker(markerType, frameId);
+}

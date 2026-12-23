@@ -6,9 +6,22 @@ struct ID3D11Device;
 struct ID3D11DeviceContext;
 struct ID3D11RenderTargetView;
 struct ID3D11Resource;
+struct ID3D11Texture2D;
 struct IDXGIAdapter1;
 
 using DXRLogFn = void (*)(const char* msg);
+
+enum DXRLatencyMarker : uint32_t
+{
+    DXR_MARKER_SLEEP              = 0u,
+    DXR_MARKER_SIMULATION_START   = 1u,
+    DXR_MARKER_SIMULATION_END     = 2u,
+    DXR_MARKER_RENDERSUBMIT_START = 3u,
+    DXR_MARKER_RENDERSUBMIT_END   = 4u,
+    DXR_MARKER_PRESENT_START      = 5u,
+    DXR_MARKER_PRESENT_END        = 6u,
+    DXR_MARKER_INPUT_SAMPLE       = 7u,
+};
 
 enum DXRMeshFlags : uint32_t
 {
@@ -26,6 +39,11 @@ enum DXRMeshFlags : uint32_t
     DXR_MESH_PARTICLE       = 1u << 10, // Additive/emissive fire, sparks, anomalies
     DXR_MESH_PARTICLE_ALPHA = 1u << 11, // Soft alpha smoke/dust billboards
     DXR_MESH_ACTOR_SHADOW   = 1u << 12, // First-person player body (hidden from primary rays, casts real shadows & reflects!)
+    DXR_MESH_CLOAK          = 1u << 17, // Optical-cloak / refractive distortion shells (invisible Bloodsucker, anomalies)
+    DXR_MESH_TERRAIN_HARD_R = 1u << 20, // Terrain splat channel R is hard surface (asphalt/concrete/stone/road)
+    DXR_MESH_TERRAIN_HARD_G = 1u << 21, // Terrain splat channel G is hard surface
+    DXR_MESH_TERRAIN_HARD_B = 1u << 22, // Terrain splat channel B is hard surface
+    DXR_MESH_TERRAIN_HARD_A = 1u << 23, // Terrain splat channel A is hard surface
 };
 
 struct DXRVertex
@@ -50,6 +68,8 @@ struct DXRMaterialTex
     float           detailScale;
     float           materialId; // X-Ray CTexture::m_material [0..4] (metal >= 2.5)
     uint32_t        flags;
+    const char*     dbgShaderName;
+    const char*     dbgTextureName;
 };
 
 struct DXRLevelMesh
@@ -98,8 +118,16 @@ struct DXRLightData
     float    dir[3];
     float    cosHalfCone;
     uint32_t isSpot;
-    uint32_t flags; // bit0=shadow, bit1=hud, bit2=static, bit3=volumetric
+    uint32_t flags; // bit0=shadow, bit1=hud, bit2=static, bit3=volumetric, bit4=anomaly, bit5=moving
     uint32_t pad[2];
+};
+
+struct DXRFogVolume
+{
+    float    invRow0[4]; // World-to-local box [-0.5..+0.5]^3 row 0
+    float    invRow1[4]; // World-to-local box [-0.5..+0.5]^3 row 1
+    float    invRow2[4]; // World-to-local box [-0.5..+0.5]^3 row 2
+    float    params[4];  // x=density, y=buoyancySpeed, z=hemi, w=simType (0=Fog, 1=Fire)
 };
 
 struct DXRInitParams
@@ -110,6 +138,11 @@ struct DXRInitParams
     DXRLogFn             logFn;
     bool                 useDebugLayer;
     bool                 startDisabled;
+    void*                hwnd;
+    uint32_t             width;
+    uint32_t             height;
+    uint32_t             bufferCount;
+    bool                 enableDx12SwapChain;
 };
 
 struct DXRFrameParams
@@ -124,6 +157,7 @@ struct DXRFrameParams
     float                   sunColor[3];
     float                   skyColor[3];
     float                   ambientColor[3];
+    float                   hemiColor[4]; // xyz = envdesc->hemi_color, w = ps_r2_sun_lumscale_hemi
     float                   skyWeight;
     float                   skyRotation;
     ID3D11Resource*         skyTex0;
@@ -180,6 +214,10 @@ struct DXRFrameParams
     // OGSR ADS Zoom & Engine DoF
     float                   hudZoomFactor;  // shader_exports.get_hud_params().x [0..1]
     float                   engineDof[4];   // shader_exports.get_dof_params()
+
+    // Local 3D Volumetric Fog/Smoke Volumes (MT_3DFLUIDVOLUME, e.g. Lab X-18 level.fog_vol)
+    const DXRFogVolume*     fogVolumes;
+    uint32_t                fogVolumeCount;
 };
 
 #ifdef XRDXR_EXPORTS
@@ -200,5 +238,12 @@ using PFN_DXR_IsAvailable       = bool (*)();
 using PFN_DXR_IsEnabled         = bool (*)();
 using PFN_DXR_SetEnabled        = void (*)(bool);
 using PFN_DXR_PollHotkeys       = void (*)();
-using PFN_DXR_ReloadShaders     = bool (*)();
-using PFN_DXR_RenderFrame       = bool (*)(const DXRFrameParams*);
+using PFN_DXR_ReloadShaders         = bool (*)();
+using PFN_DXR_RenderFrame           = bool (*)(const DXRFrameParams*);
+using PFN_DXR_HasNativeSwapChain    = bool (*)();
+using PFN_DXR_GetSharedBackbuffer11 = ID3D11Texture2D* (*)();
+using PFN_DXR_ResizeSwapChain       = bool (*)(uint32_t width, uint32_t height, uint32_t bufferCount);
+using PFN_DXR_WaitFrameLatency      = void (*)();
+using PFN_DXR_Present               = bool (*)(bool vsync, bool isMenuOrLoading);
+using PFN_DXR_LatencyMarker         = void (*)(uint32_t markerType, uint64_t frameId);
+using PFN_DXR_IsFrameGenActive      = bool (*)();

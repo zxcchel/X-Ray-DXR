@@ -828,4 +828,8 @@ _declspec(dllexport) u32 NvOptimusEnablement = 0x00000001; // NVIDIA Optimus
 
 // https://gpuopen.com/amdpowerxpressrequesthighperformance/
 _declspec(dllexport) u32 AmdPowerXpressRequestHighPerformance = 0x00000001; // PowerXpress or Hybrid Graphics
+
+// DirectX 12 Agility SDK (enables Shader Model 6.6 / bindless root signature flag 0x400 on Windows 10)
+__declspec(dllexport) extern const UINT D3D12SDKVersion = 608;
+__declspec(dllexport) extern const char* D3D12SDKPath = ".\\D3D12\\";
 }

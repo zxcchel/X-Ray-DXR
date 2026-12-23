@@ -194,7 +194,36 @@ void CHW::CreateDevice(HWND m_hWnd)
         R_ASSERT(SUCCEEDED(R));
     }
 
-    CreateSwapChain2(m_hWnd);
+    // [StalkerRT] Init DX12 DXR + Native DX12 SwapChain BEFORE creating any DX11 SwapChain on m_hWnd!
+    {
+        u32 initW = 0, initH = 0;
+        SelectResolution(initW, initH);
+        const u32 initBufCount = std::clamp<u32>(static_cast<u32>(r_back_buffer_count), 2u, 3u);
+
+        CXR_DXR::Get().Initialize(pDevice, pContext, m_pAdapter, m_hWnd, initW, initH, initBufCount);
+        if (CXR_DXR::Get().HasNativeSwapChain())
+        {
+            m_useDx12SwapChain = true;
+            m_ChainDesc = {};
+            m_ChainDesc.BufferDesc.Width = initW;
+            m_ChainDesc.BufferDesc.Height = initH;
+            m_ChainDesc.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+            m_ChainDesc.SampleDesc.Count = 1;
+            m_ChainDesc.SampleDesc.Quality = 0;
+            m_ChainDesc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+            m_ChainDesc.BufferCount = initBufCount;
+            m_ChainDesc.OutputWindow = m_hWnd;
+            m_ChainDesc.Windowed = TRUE;
+            m_ChainDesc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+            m_ChainDesc.Flags = DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING | DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
+            Msg("* [DXR] Native DX12 SwapChain active (%ux%u, buffers=%u) — DX11 SwapChain bypassed", initW, initH, initBufCount);
+        }
+        else
+        {
+            m_useDx12SwapChain = false;
+            CreateSwapChain2(m_hWnd);
+        }
+    }
 
     //// https://habr.com/ru/post/308980/
     //IDXGIDevice1* pDeviceDXGI = nullptr;
@@ -271,15 +300,13 @@ void CHW::CreateDevice(HWND m_hWnd)
 
     ImGui_ImplWin32_Init(m_hWnd);
     ImGui_ImplDX11_Init(pDevice, pContext);
-
-    // [StalkerRT] Init DX12 DXR interop device
-    CXR_DXR::Get().Initialize(pDevice, pContext, m_pAdapter);
 }
 
 void CHW::DestroyDevice()
 {
-    // [StalkerRT] Shutdown DX12 DXR before DX11 refcount checks
+    // [StalkerRT] Shutdown DX12 DXR + Native DX12 SwapChain before DX11 refcount checks
     CXR_DXR::Get().Shutdown();
+    m_useDx12SwapChain = false;
 
     gpu_zones::destroy();
 
@@ -343,8 +370,15 @@ void CHW::ResetDevice(HWND m_hWnd)
 
     SelectResolution(desc.Width, desc.Height);
 
-    CHK_DX(m_pSwapChain->ResizeTarget(&desc));
-    CHK_DX(m_pSwapChain->ResizeBuffers(cd.BufferCount, desc.Width, desc.Height, desc.Format, DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH | DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING | DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT));
+    if (m_useDx12SwapChain)
+    {
+        R_ASSERT(CXR_DXR::Get().ResizeSwapChain(desc.Width, desc.Height, cd.BufferCount));
+    }
+    else
+    {
+        CHK_DX(m_pSwapChain->ResizeTarget(&desc));
+        CHK_DX(m_pSwapChain->ResizeBuffers(cd.BufferCount, desc.Width, desc.Height, desc.Format, DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH | DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING | DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT));
+    }
 
     SetFullscreenState(psDeviceFlags.test(rsFullscreen));
 
@@ -391,6 +425,12 @@ bool CHW::ThisInstanceIsGlobal() const
 
 void CHW::WaitOnSwapChain()
 { 
+    if (m_useDx12SwapChain)
+    {
+        CXR_DXR::Get().WaitFrameLatency();
+        return;
+    }
+
     // https://learn.microsoft.com/en-us/windows/uwp/gaming/reduce-latency-with-dxgi-1-3-swap-chains
     // Every successful wait takes a present-queue slot and only Present gives it back, so wait at most once per presented frame:
     // a frame that waited but did not present (window inactive, device lost) would otherwise eat a slot and the next waits would block forever.
@@ -401,6 +441,42 @@ void CHW::WaitOnSwapChain()
 
     // Blocking wait (no spinning). The timeout only guards against a hung GPU / lost signal
     WaitForSingleObjectEx(m_frameLatencyWaitableObject, 1000, TRUE);
+}
+
+void CHW::GetBackbufferTexture(ID3D11Texture2D** ppOut) const
+{
+    R_ASSERT(ppOut);
+    if (m_useDx12SwapChain)
+    {
+        *ppOut = CXR_DXR::Get().GetSharedBackbuffer11();
+        R_ASSERT(*ppOut);
+        (*ppOut)->AddRef();
+    }
+    else
+    {
+        R_CHK(m_pSwapChain->GetBuffer(0, IID_PPV_ARGS(ppOut)));
+    }
+}
+
+void CHW::Present(bool vsync, bool isMenuOrLoading)
+{
+    if (m_useDx12SwapChain)
+    {
+        CXR_DXR::Get().Present(vsync, isMenuOrLoading);
+        return;
+    }
+
+    if (vsync)
+    {
+        CHK_DX(m_pSwapChain->Present(1, 0));
+    }
+    else
+    {
+        // 512: DXGI_PRESENT_ALLOW_TEARING - allows for true V-Sync off with flip model
+        CHK_DX(m_pSwapChain->Present(0, DXGI_PRESENT_ALLOW_TEARING));
+    }
+
+    OnPresent(); // the next WaitOnSwapChain takes a slot again
 }
 
 void CHW::DumpVideoMemoryUsage() const
@@ -617,7 +693,7 @@ void LogD3D11DebugMessages()
 
 void CHW::SetFullscreenState(bool fullscreen)
 {
-    if (!m_pSwapChain)
+    if (!m_pSwapChain && !m_useDx12SwapChain)
         return;
 
     if (fullscreen)
@@ -651,7 +727,14 @@ void CHW::ApplyWindowedMode()
     const u32 gameWidth = psCurrentVidMode[0];
     const u32 gameHeight = psCurrentVidMode[1];
 
-    CHK_DX(m_pSwapChain->ResizeBuffers(m_ChainDesc.BufferCount, gameWidth, gameHeight, m_ChainDesc.BufferDesc.Format, DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH | DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING | DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT));
+    if (m_useDx12SwapChain)
+    {
+        CXR_DXR::Get().ResizeSwapChain(gameWidth, gameHeight, m_ChainDesc.BufferCount);
+    }
+    else
+    {
+        CHK_DX(m_pSwapChain->ResizeBuffers(m_ChainDesc.BufferCount, gameWidth, gameHeight, m_ChainDesc.BufferDesc.Format, DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH | DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING | DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT));
+    }
 
     m_ChainDesc.BufferDesc.Width = gameWidth;
     m_ChainDesc.BufferDesc.Height = gameHeight;

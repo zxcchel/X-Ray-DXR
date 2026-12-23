@@ -37,6 +37,7 @@ public:
     void OnAssetsChanged() override;
 
     IResourceManager* GetResourceManager() const override;
+    void LatencyMarker(u32 markerType, u64 frameId) override;
 
 public:
     CResourceManager* Resources;

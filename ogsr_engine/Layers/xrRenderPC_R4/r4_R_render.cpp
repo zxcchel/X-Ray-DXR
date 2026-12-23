@@ -27,6 +27,9 @@
 #include "../../xr_3da/xr_object.h"
 
 #include "../xrRender/QueryHelper.h"
+#ifdef DX10_FLUID_ENABLE
+#include "../xrRenderDX10/3DFluid/dx103DFluidVolume.h"
+#endif
 
 #include "FidelityFX/host/ffx_fsr3.h"
 
@@ -344,34 +347,64 @@ ID3D11Resource* GetBoundTexBySampler(const SPass* pass, const char* samplerName)
     return EnsureTexSurface(GetBoundCTexBySampler(pass, samplerName));
 }
 
+static std::unordered_set<std::string> g_dxrLoggedSkips;
+
+void LogSkippedOnce(const char* tag, const char* shName, const char* texName, const char* reason)
+{
+    std::string key = std::string(tag) + "|" + (shName ? shName : "") + "|" + (texName ? texName : "") + "|" + (reason ? reason : "");
+    if (g_dxrLoggedSkips.size() < 256 && g_dxrLoggedSkips.insert(key).second)
+        Msg("* [DXR][%s] shader='%s' | tex='%s' | reason=%s", tag, shName ? shName : "", texName ? texName : "", reason ? reason : "");
+}
+
 void ExtractMaterialFromShader(Shader* sh, DXRMaterialTex& outMat, bool& outSkip)
 {
     outSkip = false;
-    outMat.detailScale = 16.0f;
-    outMat.materialId  = 0.0f;
+    outMat.detailScale    = 16.0f;
+    outMat.materialId     = 0.0f;
+    outMat.dbgShaderName  = nullptr;
+    outMat.dbgTextureName = nullptr;
     if (!sh) return;
 
     const char* shName  = sh->dbg_shader_name.c_str()  ? sh->dbg_shader_name.c_str()  : "";
     const char* texName = sh->dbg_texture_name.c_str() ? sh->dbg_texture_name.c_str() : "";
+    outMat.dbgShaderName  = shName;
+    outMat.dbgTextureName = texName;
 
+    const bool isOpticalCloak   = StrContainsCI(shName, "xdistort") || StrContainsCI(shName, "xanomaly");
+    const bool isKeydoorGlow    = StrContainsCI(texName, "hud_keydoor");
+    const bool isGhostGlow      = StrContainsCI(texName, "glow_ghost");
     if (StrContainsCI(shName, "shadow_world") || StrContainsCI(shName, "portal") || StrContainsCI(shName, "occ") ||
-        StrContainsCI(shName, "lightplanes") || StrContainsCI(shName, "xlight") ||
-        StrContainsCI(shName, "xdistort") ||
+        (StrContainsCI(shName, "lightplanes") && !isKeydoorGlow) || StrContainsCI(shName, "xlight") ||
         StrContainsCI(texName, "lights_ray") || StrContainsCI(texName, "glow_torch") ||
-        StrContainsCI(texName, "glow_"))
+        (StrContainsCI(texName, "glow_") && !isGhostGlow))
     {
-        // Skip fake volumetric cones, glow sprites & distortion-only model shells (Monolith/Bloodsucker xdistort)
+        // Skip fake volumetric cones & lamp glow sprites (preserve optical-cloak Bloodsucker/anomalies, glow_ghost & hud_keydoor!)
+        LogSkippedOnce("MatSkip", shName, texName, "name_filter");
         outSkip = true;
         return;
     }
+    if (isOpticalCloak)
+        outMat.flags |= DXR_MESH_GLASS | DXR_MESH_CLOAK;
+    if (isKeydoorGlow)
+        outMat.flags |= DXR_MESH_TRANSPARENT | DXR_MESH_EMISSIVE;
     if (StrContainsCI(shName, "aref") || StrContainsCI(shName, "flora") || StrContainsCI(shName, "tree") ||
         StrContainsCI(shName, "bush") || StrContainsCI(shName, "fence") || StrContainsCI(texName, "setka") ||
         StrContainsCI(texName, "grid") || StrContainsCI(texName, "wire") || StrContainsCI(texName, "leaf") ||
         StrContainsCI(texName, "branch"))
         outMat.flags |= DXR_MESH_ALPHA_TEST;
     if (StrContainsCI(shName, "water")) outMat.flags |= DXR_MESH_WATER;
-    if (StrContainsCI(shName, "glass") || StrContainsCI(shName, "window") || StrContainsCI(texName, "glass")) outMat.flags |= DXR_MESH_GLASS;
-    if (StrContainsCI(shName, "selflight") || StrContainsCI(shName, "emissive")) outMat.flags |= DXR_MESH_EMISSIVE;
+    // effects\waterstuden is used for murky radioactive swamp ponds (Garbage/Yantar/Agroprom) -> real reflective rippled water, NOT neon emissive!
+    if (StrContainsCI(shName, "studen") || StrContainsCI(texName, "studen") || StrContainsCI(texName, "kisel"))
+        outMat.flags |= DXR_MESH_WATER;
+    if (StrContainsCI(shName, "glass") || StrContainsCI(shName, "window") || StrContainsCI(texName, "glass"))
+        outMat.flags |= DXR_MESH_GLASS;
+    // Tag ONLY the translucent outer Monolith crystal shells (models\xmonolith and models\window + artifact_cristall)
+    // as Monolith glass; NEVER tag models\selflight (the opaque glowing white inner core column)!
+    if (StrContainsCI(shName, "xmonolith") ||
+        (((outMat.flags & DXR_MESH_GLASS) != 0) && (StrContainsCI(texName, "cristall") || StrContainsCI(texName, "artifact_crystal"))))
+        outMat.flags |= DXR_MESH_GLASS | DXR_MESH_EMISSIVE;
+    if (!isOpticalCloak && (StrContainsCI(shName, "selflight") || StrContainsCI(shName, "emissive")))
+        outMat.flags |= DXR_MESH_EMISSIVE;
     if (StrContainsCI(shName, "terrain") || StrContainsCI(texName, "terrain")) outMat.flags |= DXR_MESH_TERRAIN;
 
     CTexture* baseCTex   = nullptr;
@@ -381,13 +414,12 @@ void ExtractMaterialFromShader(Shader* sh, DXRMaterialTex& outMat, bool& outSkip
     ShaderElement* se = sh->E[0]._get() ? sh->E[0]._get() : sh->E[1]._get();
     if (se)
     {
-        if (se->flags.bDistort)
+        if (se->flags.bDistort && !(outMat.flags & (DXR_MESH_WATER | DXR_MESH_EMISSIVE | DXR_MESH_GLASS)))
         {
-            // E[0] distortion-only shaders (models_xdistort*) render raw noise as opaque albedo in DXR -> skip cleanly
-            outSkip = true;
-            return;
+            // Any remaining pure distortion-only mesh becomes refractive optical cloak instead of glowing opaque!
+            outMat.flags |= DXR_MESH_GLASS | DXR_MESH_CLOAK;
         }
-        if (se->flags.bEmissive)   outMat.flags |= DXR_MESH_EMISSIVE;
+        if (se->flags.bEmissive && (outMat.flags & DXR_MESH_CLOAK) == 0u) outMat.flags |= DXR_MESH_EMISSIVE;
         if (se->flags.bStrictB2F)  outMat.flags |= DXR_MESH_TRANSPARENT;
         if (se->flags.bWmark || StrContainsCI(shName, "wallmark") || StrContainsCI(shName, "def_trans"))
             outMat.flags |= DXR_MESH_TRANSPARENT;
@@ -397,7 +429,8 @@ void ExtractMaterialFromShader(Shader* sh, DXRMaterialTex& outMat, bool& outSkip
         {
             const SPass* pass = se->passes[0]._get();
             // Skip additive fake light-cone / volumetric-plane meshes on NPCs & lamps (e.g. headlamp beams)
-            // and detect real alpha-blend / MUL_2X wall & floor decals (blood, grime, bullet holes)!
+            // while preserving genuine emissive/selflight streams (selflight.s, radioactive streams, energy beams)
+            // and detecting real alpha-blend / MUL_2X wall & floor decals (blood, grime, bullet holes)!
             if (pass->state._get() && !(outMat.flags & (DXR_MESH_GLASS | DXR_MESH_WATER)))
             {
                 D3D_BLEND_DESC bd{};
@@ -409,10 +442,26 @@ void ExtractMaterialFromShader(Shader* sh, DXRMaterialTex& outMat, bool& outSkip
                 {
                     if (bd.RenderTarget[0].DestBlend == D3D11_BLEND_ONE)
                     {
-                        outSkip = true;
-                        return;
+                        const bool isAdditiveGlow =
+                            ((outMat.flags & DXR_MESH_EMISSIVE) != 0) ||
+                            StrContainsCI(shName, "energy") || StrContainsCI(shName, "laser") ||
+                            StrContainsCI(shName, "anomaly") || StrContainsCI(texName, "studen") ||
+                            StrContainsCI(texName, "acid") || StrContainsCI(texName, "rad") ||
+                            StrContainsCI(texName, "plasma") || StrContainsCI(texName, "electro") ||
+                            StrContainsCI(texName, "fire") || StrContainsCI(texName, "flame");
+                        if (!isAdditiveGlow)
+                        {
+                            LogSkippedOnce("MatSkip", shName, texName, "additive_non_glow");
+                            outSkip = true;
+                            return;
+                        }
+                        outMat.flags |= DXR_MESH_EMISSIVE;
+                        // selflight.s uses SrcBlend=ZERO, DestBlend=ONE (dumb pass) -> keep opaque emissive;
+                        // true additive energy/radiation streams (SrcBlend=SRC_ALPHA/ONE) render as glowing transparent!
+                        if (bd.RenderTarget[0].SrcBlend != D3D11_BLEND_ZERO)
+                            outMat.flags |= DXR_MESH_TRANSPARENT;
                     }
-                    if (!(outMat.flags & DXR_MESH_ALPHA_TEST))
+                    else if (!(outMat.flags & DXR_MESH_ALPHA_TEST))
                     {
                         if (bd.RenderTarget[0].SrcBlend == D3D11_BLEND_DEST_COLOR ||
                             bd.RenderTarget[0].DestBlend == D3D11_BLEND_SRC_COLOR)
@@ -447,14 +496,59 @@ void ExtractMaterialFromShader(Shader* sh, DXRMaterialTex& outMat, bool& outSkip
             outMat.detailBumpXTex = GetBoundTexBySampler(pass, "s_detailBumpX");
             if (!outMat.detailBumpXTex) outMat.detailBumpXTex = GetBoundTexBySampler(pass, "s_tdetailBumpX");
             outMat.maskTex        = GetBoundTexBySampler(pass, "s_mask");
-            outMat.dtTex[0]       = GetBoundTexBySampler(pass, "s_dt_r");
-            outMat.dtTex[1]       = GetBoundTexBySampler(pass, "s_dt_g");
-            outMat.dtTex[2]       = GetBoundTexBySampler(pass, "s_dt_b");
-            outMat.dtTex[3]       = GetBoundTexBySampler(pass, "s_dt_a");
+            CTexture* dtCTex[4]   = {
+                GetBoundCTexBySampler(pass, "s_dt_r"),
+                GetBoundCTexBySampler(pass, "s_dt_g"),
+                GetBoundCTexBySampler(pass, "s_dt_b"),
+                GetBoundCTexBySampler(pass, "s_dt_a"),
+            };
             outMat.dnTex[0]       = GetBoundTexBySampler(pass, "s_dn_r");
             outMat.dnTex[1]       = GetBoundTexBySampler(pass, "s_dn_g");
             outMat.dnTex[2]       = GetBoundTexBySampler(pass, "s_dn_b");
             outMat.dnTex[3]       = GetBoundTexBySampler(pass, "s_dn_a");
+            ID3D11Resource* pudMaskTex = GetBoundTexBySampler(pass, "s_puddles_mask");
+
+            // Defensive multi-pass scan: if a terrain blender pushed detail/mask bindings into a later pass, pick them up!
+            for (size_t pi = 1; pi < se->passes.size(); ++pi)
+            {
+                const SPass* pExtra = se->passes[pi]._get();
+                if (!pExtra) continue;
+                if (!outMat.maskTex) outMat.maskTex = GetBoundTexBySampler(pExtra, "s_mask");
+                if (!dtCTex[0]) dtCTex[0] = GetBoundCTexBySampler(pExtra, "s_dt_r");
+                if (!dtCTex[1]) dtCTex[1] = GetBoundCTexBySampler(pExtra, "s_dt_g");
+                if (!dtCTex[2]) dtCTex[2] = GetBoundCTexBySampler(pExtra, "s_dt_b");
+                if (!dtCTex[3]) dtCTex[3] = GetBoundCTexBySampler(pExtra, "s_dt_a");
+                if (!outMat.dnTex[0]) outMat.dnTex[0] = GetBoundTexBySampler(pExtra, "s_dn_r");
+                if (!outMat.dnTex[1]) outMat.dnTex[1] = GetBoundTexBySampler(pExtra, "s_dn_g");
+                if (!outMat.dnTex[2]) outMat.dnTex[2] = GetBoundTexBySampler(pExtra, "s_dn_b");
+                if (!outMat.dnTex[3]) outMat.dnTex[3] = GetBoundTexBySampler(pExtra, "s_dn_a");
+                if (!pudMaskTex) pudMaskTex = GetBoundTexBySampler(pExtra, "s_puddles_mask");
+            }
+
+            static const uint32_t kTerrainHardBits[4] = {
+                DXR_MESH_TERRAIN_HARD_R, DXR_MESH_TERRAIN_HARD_G,
+                DXR_MESH_TERRAIN_HARD_B, DXR_MESH_TERRAIN_HARD_A
+            };
+            for (int k = 0; k < 4; ++k)
+            {
+                outMat.dtTex[k] = EnsureTexSurface(dtCTex[k]);
+                if (dtCTex[k] && dtCTex[k]->GetName())
+                {
+                    const char* dn = dtCTex[k]->GetName();
+                    if (StrContainsCI(dn, "asphalt") || StrContainsCI(dn, "asfalt") ||
+                        StrContainsCI(dn, "concrete") || StrContainsCI(dn, "beton") ||
+                        StrContainsCI(dn, "plate") || StrContainsCI(dn, "stone") ||
+                        StrContainsCI(dn, "cobble") || StrContainsCI(dn, "tile") ||
+                        StrContainsCI(dn, "brick") || StrContainsCI(dn, "paving") ||
+                        StrContainsCI(dn, "cracks") || StrContainsCI(dn, "metal") ||
+                        StrContainsCI(dn, "road"))
+                    {
+                        outMat.flags |= kTerrainHardBits[k];
+                    }
+                }
+            }
+            if ((outMat.maskTex != nullptr || (outMat.flags & DXR_MESH_TERRAIN) != 0) && pudMaskTex)
+                outMat.bumpXTex = pudMaskTex;
 
             // Fallback scan of STextureList (skipping lightmaps lmap#, $null, $user$, and terrain s_dn_*)
             if (pass->T._get())
@@ -509,6 +603,10 @@ void ExtractMaterialFromShader(Shader* sh, DXRMaterialTex& outMat, bool& outSkip
     if (baseCTex && baseCTex->GetName() && *baseCTex->GetName())
     {
         xr_strcpy(cleanKeyBuf, sizeof(cleanKeyBuf), baseCTex->GetName());
+        outMat.dbgTextureName = baseCTex->GetName();
+        if (((outMat.flags & DXR_MESH_GLASS) != 0) &&
+            (StrContainsCI(cleanKeyBuf, "cristall") || StrContainsCI(cleanKeyBuf, "artifact_crystal")))
+            outMat.flags |= DXR_MESH_GLASS | DXR_MESH_EMISSIVE;
     }
     else if (texName && *texName)
     {
@@ -978,9 +1076,17 @@ void AppendParticleEffectToDXR(
             seDist = nullptr;
         if (seNorm && seNorm->flags.bDistort)
         {
-            if (!seDist && !isWeaponFx && !seNorm->passes.empty() && seNorm->passes[0]._get())
-                seDist = seNorm;
-            seNorm = nullptr;
+            // particles_xadd.s / particles_laser.s set :distort(true) on normal() even though normal() renders
+            // visible additive fire/glow/explosions (s_base only, NO s_distort)! Only drop seNorm when it is a
+            // pure distortion-only pass that binds s_distort.
+            const bool isPureDistortNorm = (!seNorm->passes.empty() && seNorm->passes[0]._get() &&
+                                            GetBoundCTexBySampler(seNorm->passes[0]._get(), "s_distort") != nullptr);
+            if (isPureDistortNorm)
+            {
+                if (!seDist && !isWeaponFx)
+                    seDist = seNorm;
+                seNorm = nullptr;
+            }
         }
         if (seNorm && (seNorm->passes.empty() || !seNorm->passes[0]._get()))
             seNorm = nullptr;
@@ -1016,7 +1122,7 @@ void AppendParticleEffectToDXR(
                     cm.normMat.flags |= DXR_MESH_ALPHA_TEST;
                     cm.hasNormalMat = true;
                 }
-                else if (dstBlend == D3D11_BLEND_ONE)
+                else if (dstBlend == D3D11_BLEND_ONE || dstBlend == D3D11_BLEND_INV_SRC_COLOR)
                 {
                     cm.normMat.flags |= DXR_MESH_PARTICLE;
                     cm.normMat.uvScale = (srcBlend == D3D11_BLEND_SRC_ALPHA) ? 1.0f : 0.0f;
@@ -1086,6 +1192,12 @@ void AppendParticleEffectToDXR(
                     cm.isAnomalyLight = true;
                 }
             }
+        }
+        if (!cm.hasNormalMat && !cm.hasDistortMat)
+        {
+            const char* shN = (sh && sh->dbg_shader_name.c_str()) ? sh->dbg_shader_name.c_str() : "";
+            const char* txN = (sh && sh->dbg_texture_name.c_str()) ? sh->dbg_texture_name.c_str() : "";
+            LogSkippedOnce("PartSkip", shN, txN, pDefName);
         }
         pmIt = g_dxrParticleMatCache.emplace(pmKey, cm).first;
     }
@@ -1400,13 +1512,75 @@ void CollectVisualToDXR(
             }
         }
     }
+    else
+    {
+        Shader* sh = vis->shader._get();
+        char typeBuf[32];
+        std::snprintf(typeBuf, sizeof(typeBuf), "vis_type_%u", vis->Type);
+        LogSkippedOnce("DynUnhandled", sh && sh->dbg_shader_name.c_str() ? sh->dbg_shader_name.c_str() : "",
+                       sh && sh->dbg_texture_name.c_str() ? sh->dbg_texture_name.c_str() : "", typeBuf);
+    }
 }
 } // namespace
+
+static std::vector<DXRFogVolume> g_dxrFogVolumes;
 
 void CRender::SubmitLevelToDXR()
 {
     g_dxrShaderMatCache.clear();
     g_dxrParticleMatCache.clear();
+    g_dxrLoggedSkips.clear();
+    g_dxrFogVolumes.clear();
+
+#ifdef DX10_FLUID_ENABLE
+    // Extract OGSR 3DFluid volumetric fog/smoke boxes (MT_3DFLUIDVOLUME, e.g. Lab X-18 level.fog_vol)
+    {
+        auto& sectors = get_imm_context().sector_portals_structure.Sectors;
+        std::unordered_set<const dxRender_Visual*> seenVols;
+        for (CSector* sec : sectors)
+        {
+            if (!sec) continue;
+            dxRender_Visual* root = sec->root();
+            if (!root || root->getType() != MT_HIERRARHY) continue;
+            auto* hv = smart_cast<FHierrarhyVisual*>(root);
+            if (!hv) continue;
+            for (dxRender_Visual* child : hv->children)
+            {
+                if (!child || child->Type != MT_3DFLUIDVOLUME || !seenVols.insert(child).second)
+                    continue;
+                auto* fv = static_cast<dx103DFluidVolume*>(child);
+                const dx103DFluidData& fd = fv->getFluidData();
+                Fmatrix invM;
+                if (!invM.invert_b(fd.GetTransform()))
+                    continue;
+                DXRFogVolume v{};
+                // Row-vector X-Ray Fmatrix -> HLSL dot(float4(wp, 1), invRowK) maps volume box into [-0.5, +0.5]^3
+                v.invRow0[0] = invM._11; v.invRow0[1] = invM._21; v.invRow0[2] = invM._31; v.invRow0[3] = invM._41;
+                v.invRow1[0] = invM._12; v.invRow1[1] = invM._22; v.invRow1[2] = invM._32; v.invRow1[3] = invM._42;
+                v.invRow2[0] = invM._13; v.invRow2[1] = invM._23; v.invRow2[2] = invM._33; v.invRow2[3] = invM._43;
+                float avgDens = 0.0f, avgSpeed = 0.0f;
+                const auto& emitters = fd.GetEmittersList();
+                for (const auto& em : emitters)
+                {
+                    if (em.m_bApplyDensity) avgDens += em.m_fDensity;
+                    avgSpeed += (std::max)(0.05f, em.m_vFlowVelocity.magnitude());
+                }
+                const float cnt = (emitters.empty()) ? 1.0f : static_cast<float>(emitters.size());
+                v.params[0] = (emitters.empty()) ? 0.65f : std::clamp(avgDens / cnt, 0.20f, 1.50f);
+                v.params[1] = (emitters.empty()) ? 0.18f : std::clamp(avgSpeed / cnt * 3.0f, 0.08f, 0.80f);
+                v.params[2] = std::clamp(fd.GetSettings().m_fHemi, 0.0f, 1.0f);
+                v.params[3] = (fd.GetSettings().m_SimulationType == dx103DFluidData::ST_FIRE) ? 1.0f : 0.0f;
+                g_dxrFogVolumes.push_back(v);
+                if (g_dxrFogVolumes.size() >= 4u)
+                    break;
+            }
+            if (g_dxrFogVolumes.size() >= 4u)
+                break;
+        }
+        if (!g_dxrFogVolumes.empty())
+            Msg("* [DXR] Extracted %zu 3DFluid volumetric fog volume(s) from level", g_dxrFogVolumes.size());
+    }
+#endif
     std::unordered_map<ID3DVertexBuffer*, u32> vbMap;
     vbMap.reserve(nVB.size());
     for (u32 i = 0; i < static_cast<u32>(nVB.size()); ++i)
@@ -1595,6 +1769,7 @@ void CRender::Render()
 
         fp.skyColor[0] = 1.f; fp.skyColor[1] = 1.f; fp.skyColor[2] = 1.f;
         fp.ambientColor[0] = 0.1f; fp.ambientColor[1] = 0.1f; fp.ambientColor[2] = 0.1f;
+        fp.hemiColor[0] = 0.6f; fp.hemiColor[1] = 0.6f; fp.hemiColor[2] = 0.6f; fp.hemiColor[3] = 1.0f;
         fp.cloudsColor[0] = 0.f; fp.cloudsColor[1] = 0.f; fp.cloudsColor[2] = 0.f; fp.cloudsColor[3] = 0.f;
         fp.fogColor[0] = 0.5f; fp.fogColor[1] = 0.5f; fp.fogColor[2] = 0.5f;
         fp.fogNear = 10.f; fp.fogFar = 350.f; fp.fogDensity = 0.5f;
@@ -1607,8 +1782,27 @@ void CRender::Render()
             fp.wetness = env.wetness_factor;
             if (CEnvDescriptorMixer* envdesc = env.CurrentEnv)
             {
+                const float ambScale  = (std::max)(0.0f, ps_r2_sun_lumscale_amb);
+                const float hemiScale = (std::max)(0.0f, ps_r2_sun_lumscale_hemi);
                 fp.skyColor[0] = envdesc->sky_color.x; fp.skyColor[1] = envdesc->sky_color.y; fp.skyColor[2] = envdesc->sky_color.z;
-                fp.ambientColor[0] = envdesc->ambient.x; fp.ambientColor[1] = envdesc->ambient.y; fp.ambientColor[2] = envdesc->ambient.z;
+                fp.ambientColor[0] = envdesc->ambient.x * ambScale;
+                fp.ambientColor[1] = envdesc->ambient.y * ambScale;
+                fp.ambientColor[2] = envdesc->ambient.z * ambScale;
+                // True time-of-day / weather sky-irradiance color (hemi_color drives ambient sky darkening in S.T.A.L.K.E.R.!)
+                const Fvector4& hc = env.USED_COP_WEATHER ? envdesc->hemi_color_unmodded : envdesc->hemi_color;
+                if (hc.x + hc.y + hc.z > 1e-4f)
+                {
+                    fp.hemiColor[0] = hc.x;
+                    fp.hemiColor[1] = hc.y;
+                    fp.hemiColor[2] = hc.z;
+                }
+                else
+                {
+                    fp.hemiColor[0] = envdesc->sky_color.x;
+                    fp.hemiColor[1] = envdesc->sky_color.y;
+                    fp.hemiColor[2] = envdesc->sky_color.z;
+                }
+                fp.hemiColor[3] = (hemiScale > 1e-3f) ? hemiScale : 1.0f;
                 fp.cloudsColor[0] = envdesc->clouds_color.x; fp.cloudsColor[1] = envdesc->clouds_color.y;
                 fp.cloudsColor[2] = envdesc->clouds_color.z; fp.cloudsColor[3] = envdesc->clouds_color.w;
                 fp.skyWeight = envdesc->weight;
@@ -1620,7 +1814,10 @@ void CRender::Render()
                 const float windRad = -envdesc->wind_direction + 1.5707963f;
                 fp.windDir[0] = std::cosf(windRad);
                 fp.windDir[1] = std::sinf(windRad);
-                fp.windSpeed  = std::clamp(envdesc->wind_velocity * 0.001f, 0.12f, 1.0f);
+                // Combine weather wind_velocity with engine Perlin gust factor (env.wind_strength_factor)
+                const float baseVel = std::clamp(envdesc->wind_velocity * 0.001f, 0.0f, 1.0f);
+                const float gustMul = 0.65f + 0.70f * std::clamp(env.wind_strength_factor, 0.0f, 1.0f);
+                fp.windSpeed = std::clamp(baseVel * gustMul, 0.06f, 1.25f);
 
                 if (auto* mixRen = smart_cast<dxEnvDescriptorMixerRender*>(&*envdesc->m_pDescriptorMixer))
                 {
@@ -1727,7 +1924,7 @@ void CRender::Render()
                 CollectVisualToDXR(hi.visual, hi.xform, true, reinterpret_cast<uintptr_t>(hi.root), invMainView, dynVerts, dynIndices, dynMeshes, skinJobs, bonePool);
         }
 
-        // 3b. Full first-person player body (hidden from primary rays via DXR_MESH_ACTOR_SHADOW, casts real 3D shadows & reflects!)
+        // 3b. Full first-person player body + held 3rd-person weapon (hidden from primary rays via DXR_MESH_ACTOR_SHADOW, casts real 3D shadows & reflects!)
         CObject* viewEnt = g_pGameLevel ? g_pGameLevel->CurrentViewEntity() : nullptr;
         IRenderable* viewRend = viewEnt ? viewEnt->dcast_Renderable() : nullptr;
         const Fvector& camPos = Device.vCameraPosition;
@@ -1738,9 +1935,33 @@ void CRender::Render()
             const float adx = camPos.x - aPos.x, ady = camPos.y - aPos.y, adz = camPos.z - aPos.z;
             const bool isFirstPerson = (adx * adx + adz * adz < 0.75f * 0.75f) && (std::fabs(ady) < 2.25f);
 
+            IKinematics* akin = nullptr;
             if (auto* avis = smart_cast<dxRender_Visual*>(viewRend->renderable.visual))
-                if (auto* akin = avis->dcast_PKinematics())
+            {
+                akin = avis->dcast_PKinematics();
+                if (akin)
                     EnsureBonesUpdatedDXR(akin, true, true, 0.0f);
+            }
+
+            // Compute exact head-bone-to-camera horizontal alignment BEFORE skinning so actor body + held weapon
+            // stay locked under the camera with 100% synced Motion Vectors (no opposite-direction shadow swing!)
+            Fvector actorAlignXZ{0.f, 0.f, 0.f};
+            if (isFirstPerson && akin)
+            {
+                u16 headBid = akin->LL_BoneID("bip01_head");
+                if (headBid == BI_NONE) headBid = akin->LL_BoneID("bip01_neck");
+                if (headBid == BI_NONE) headBid = akin->LL_BoneID("bip01_spine2");
+                if (headBid != BI_NONE)
+                {
+                    Fmatrix headW;
+                    headW.mul_43(viewRend->renderable.xform, akin->LL_GetBoneInstance(headBid).mTransform);
+                    float dx = camPos.x - headW.c.x;
+                    float dz = camPos.z - headW.c.z;
+                    const float dLen = std::hypot(dx, dz);
+                    if (dLen > 0.42f) { const float s = 0.42f / dLen; dx *= s; dz *= s; }
+                    actorAlignXZ.set(dx, 0.f, dz);
+                }
+            }
 
             m_dxrHudItems.clear();
             m_dxrCaptureHud = true;
@@ -1750,7 +1971,18 @@ void CRender::Render()
             const size_t actorMeshStart = dynMeshes.size();
             const uint64_t actorKey = reinterpret_cast<uintptr_t>(viewRend) ^ 0x4143544F52534844ULL;
             for (const auto& ai : m_dxrHudItems)
-                CollectVisualToDXR(ai.visual, ai.xform, false, actorKey ^ (reinterpret_cast<uintptr_t>(ai.root) * 0x517CC1B727220A95ULL), Fidentity, dynVerts, dynIndices, dynMeshes, skinJobs, bonePool);
+            {
+                if (ai.visual)
+                    if (auto* subKin = ai.visual->dcast_PKinematics())
+                        EnsureBonesUpdatedDXR(subKin, true, true, 0.0f);
+                Fmatrix alignedXf = ai.xform;
+                if (isFirstPerson)
+                {
+                    alignedXf.c.x += actorAlignXZ.x;
+                    alignedXf.c.z += actorAlignXZ.z;
+                }
+                CollectVisualToDXR(ai.visual, alignedXf, false, actorKey ^ (reinterpret_cast<uintptr_t>(ai.root) * 0x517CC1B727220A95ULL), Fidentity, dynVerts, dynIndices, dynMeshes, skinJobs, bonePool);
+            }
 
             if (isFirstPerson)
             {
@@ -2125,6 +2357,8 @@ void CRender::Render()
 
         fp.lights             = dxrLights.empty()  ? nullptr : dxrLights.data();
         fp.lightCount         = static_cast<u32>(dxrLights.size());
+        fp.fogVolumes         = g_dxrFogVolumes.empty() ? nullptr : g_dxrFogVolumes.data();
+        fp.fogVolumeCount     = static_cast<u32>(g_dxrFogVolumes.size());
         fp.grassInstances     = grassInsts.empty() ? nullptr : grassInsts.data();
         fp.grassInstanceCount = static_cast<u32>(grassInsts.size());
         fp.dynVertices        = dynVerts.empty()   ? nullptr : dynVerts.data();

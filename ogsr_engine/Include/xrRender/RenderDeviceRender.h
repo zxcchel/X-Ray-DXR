@@ -37,4 +37,5 @@ public:
 
     virtual void OnAssetsChanged() = 0;
     virtual IResourceManager* GetResourceManager() const = 0;
+    virtual void LatencyMarker(u32 /*markerType*/, u64 /*frameId*/) {}
 };

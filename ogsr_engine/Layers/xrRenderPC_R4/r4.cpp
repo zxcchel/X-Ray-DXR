@@ -15,6 +15,7 @@
 #include "../xrRenderDX10/3DFluid/dx103DFluidManager.h"
 #include "../xrRender/ShaderResourceTraits.h"
 #include "../../xr_3da/x_ray.h"
+#include "dxr/dxr_device.h"
 
 CRender RImplementation;
 
@@ -968,6 +969,8 @@ void CRender::OnCameraUpdated(bool from_actor)
 
 void CRender::Begin()
 {
+    CXR_DXR::Get().LatencyMarker(DXR_MARKER_RENDERSUBMIT_START, Device.dwFrame);
+
     for (auto& id : contexts_pool)
     {
         id.cmd_list.OnFrameBegin();
@@ -1030,7 +1033,7 @@ void CRender::End()
         static auto s_LastPresentTime = now;
         const long long curFPSLimit = IsMainMenuActive() ? g_dwMMenuFPSlimit : Device.Paused() ? 60ll : g_dwFPSlimit;
 
-        if (curFPSLimit > 0ll)
+        if (curFPSLimit > 0ll && !CXR_DXR::Get().IsFrameGenActive())
         {
             const auto frameTime = std::chrono::duration_cast<std::chrono::microseconds>(now - s_LastPresentTime).count();
             // конверсия лимита фпс в микросекунды
@@ -1052,20 +1055,12 @@ void CRender::End()
 
     PIX_FRAME_END();
 
+    CXR_DXR::Get().LatencyMarker(DXR_MARKER_RENDERSUBMIT_END, Device.dwFrame);
+
     {
         ZoneScopedN("Present");
 
-        if (psDeviceFlags.test(rsVSync))
-        {
-            // 512: DXGI_PRESENT_ALLOW_TEARING - allows for true V-Sync off with flip model
-            CHK_DX(HW.m_pSwapChain->Present(1, 0));
-        }
-        else
-        {
-            CHK_DX(HW.m_pSwapChain->Present(0, DXGI_PRESENT_ALLOW_TEARING));
-        }
-
-        HW.OnPresent(); // the next WaitOnSwapChain takes a slot again
+        HW.Present(psDeviceFlags.test(rsVSync), IsMainMenuActive() || Device.Paused());
     }
 
     TracyD3D11Collect(HW.profiler_ctx);

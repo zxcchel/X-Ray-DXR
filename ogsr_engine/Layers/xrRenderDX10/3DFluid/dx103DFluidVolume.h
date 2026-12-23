@@ -17,6 +17,7 @@ public:
     virtual void Release();
 
     shared_str getProfileName() { return m_FluidData.dbg_name; }
+    const dx103DFluidData& getFluidData() const { return m_FluidData; }
 
 private:
     //	For debug purpose only

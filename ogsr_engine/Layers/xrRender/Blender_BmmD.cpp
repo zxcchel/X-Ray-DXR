@@ -101,7 +101,7 @@ void CBlender_BmmD::Compile(CBlender_Compile& C)
         string256 mask;
         strconcat(sizeof(mask), mask, C.L_textures[0].c_str(), "_mask");
 
-        uber_deffer(C, true, "terrain", "terrain_high", false, oT2_Name[0] ? oT2_Name : 0);
+        uber_deffer(C, true, "terrain", "terrain_high", false, oT2_Name[0] ? oT2_Name : 0, true);
 
         C.r_dx10Texture("s_mask", mask);
         C.r_dx10Texture("s_dt_r", oR_Name);

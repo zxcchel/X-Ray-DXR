@@ -36,6 +36,7 @@ public:
     IDXGIFactory1* m_pFactory = nullptr;
     IDXGIAdapter1* m_pAdapter = nullptr;
     IDXGISwapChain2* m_pSwapChain = nullptr;
+    bool m_useDx12SwapChain = false;
 
     DXGI_SWAP_CHAIN_DESC m_ChainDesc;
     D3D_FEATURE_LEVEL FeatureLevel;
@@ -64,6 +65,8 @@ public:
     // Waits for a free present-queue slot (frame latency waitable). Once per presented frame: further calls are no-ops until OnPresent()
     void WaitOnSwapChain();
     void OnPresent() { m_swapchain_waited = false; }
+    void GetBackbufferTexture(ID3D11Texture2D** ppOut) const;
+    void Present(bool vsync, bool isMenuOrLoading);
 
 private:
     bool b_modern{};

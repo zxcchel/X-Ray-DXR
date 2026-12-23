@@ -10,9 +10,18 @@ class CXR_DXR
 public:
     static CXR_DXR& Get();
 
-    bool Initialize(ID3D11Device* d3d11Device, ID3D11DeviceContext* d3d11ImmCtx, IDXGIAdapter1* adapter);
+    bool Initialize(ID3D11Device* d3d11Device, ID3D11DeviceContext* d3d11ImmCtx, IDXGIAdapter1* adapter,
+                    HWND hwnd, u32 width, u32 height, u32 bufferCount);
     void Shutdown();
     void OnBeforeResize();
+
+    bool             HasNativeSwapChain() const;
+    ID3D11Texture2D* GetSharedBackbuffer11() const;
+    bool             ResizeSwapChain(u32 width, u32 height, u32 bufferCount);
+    void             WaitFrameLatency();
+    bool             Present(bool vsync, bool isMenuOrLoading);
+    void             LatencyMarker(u32 markerType, u64 frameId);
+    bool             IsFrameGenActive() const;
 
     void OnLevelUnload();
     void UploadLevelVB(u32 vbIdx, const D3DVERTEXELEMENT9* dcl, const BYTE* rawData, u32 vertCount, u32 vertStride);

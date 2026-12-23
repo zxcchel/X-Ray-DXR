@@ -2,14 +2,15 @@
 X-Ray DXR — Licenses, Third-Party Notices & Credits
 ================================================================================
 
-1. X-Ray DXR Renderer Module (xrDXR.dll & compiled dxr_shaders/*.cso)
+1. X-Ray DXR Renderer Module (xrDXR.dll & embedded compiled shaders)
 --------------------------------------------------------------------------------
 Copyright (c) 2026 X-Ray DXR Author. All rights reserved.
 
-The binary module xrDXR.dll and compiled shader bytecode (.cso) are currently
-distributed in binary form for free, non-commercial use with S.T.A.L.K.E.R.:
-Shadow of Chernobyl. Commercial use, resale, or reverse engineering is not
-permitted. Full source code will be released publicly at a later stage.
+The binary module xrDXR.dll (including embedded compiled DXIL shaders) is
+currently distributed in binary form for free, non-commercial use with
+S.T.A.L.K.E.R.: Shadow of Chernobyl. Commercial use, resale, or reverse
+engineering is not permitted. Full source code will be released publicly at a
+later stage.
 
 
 2. Acknowledgments & OGSR-Engine / GSC Game World License
@@ -46,27 +47,46 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 
-3. NVIDIA DLSS / Ray Reconstruction SDK (nvngx_dlssd.dll)
+3. NVIDIA DLSS / Ray Reconstruction / Streamline SDK
+   (nvngx_dlss.dll, nvngx_dlssd.dll, nvngx_dlssg.dll, sl.*.dll)
 --------------------------------------------------------------------------------
 This software contains source code provided by NVIDIA Corporation.
 
-The file nvngx_dlssd.dll is proprietary software owned by NVIDIA Corporation
-and is redistributed in unmodified, officially signed form as part of X-Ray DXR
-under the NVIDIA RTX SDKs License.
+The unmodified, officially signed NVIDIA binaries (nvngx_dlss.dll,
+nvngx_dlssd.dll, nvngx_dlssg.dll, sl.interposer.dll, sl.common.dll,
+sl.dlss_g.dll, sl.pcl.dll, sl.reflex.dll) are proprietary software owned by
+NVIDIA Corporation and are redistributed as part of X-Ray DXR under the
+NVIDIA RTX SDKs / Streamline License.
 
 - NVIDIA Corporation does not sponsor, endorse, or affiliate with X-Ray DXR.
 - Users may not reverse engineer, decompile, disassemble, modify, or
-  redistribute nvngx_dlssd.dll separately from this application.
+  redistribute these NVIDIA binaries separately from this application.
 - NVIDIA SDK binaries and headers are strictly excluded from any open-source
   license applied to other parts of this project.
 
 
-4. Third-Party Open-Source Libraries
+4. Third-Party Open-Source & Vendor SDK Libraries
 --------------------------------------------------------------------------------
+- NVIDIA Real-Time Denoisers (NRD) — MIT License
+  Copyright (c) 2022-2026 NVIDIA Corporation
+  https://github.com/NVIDIA-RTX/NRD
+
+- AMD FidelityFX SDK (FSR 3.1.2 & Frame Generation) — MIT License
+  Copyright (c) 2023-2026 Advanced Micro Devices, Inc.
+  https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK
+
+- Intel XeSS SDK (libxess.dll, libxess_fg.dll, libxell.dll) — MIT License /
+  Intel XeSS SDK Redistribution
+  Copyright (c) 2026 Intel Corporation
+  https://github.com/intel/xess
+
+- Microsoft DirectX 12 Agility SDK (D3D12Core.dll) — Microsoft Software License
+  Copyright (c) Microsoft Corporation
+
 - Dear ImGui — MIT License
   Copyright (c) 2014-2026 Omar Cornut
   https://github.com/ocornut/imgui
 
-- Additional open-source libraries bundled with OGSR-Engine (AMD FidelityFX SDK,
-  DirectXMesh, LuaJIT, OpenAL Soft, FreeImage, etc.) remain governed by their
-  respective licenses in the OGSR-Engine repository.
+- Additional open-source libraries bundled with OGSR-Engine (DirectXMesh,
+  LuaJIT, OpenAL Soft, FreeImage, etc.) remain governed by their respective
+  licenses in the OGSR-Engine repository.
