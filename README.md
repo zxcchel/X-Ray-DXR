@@ -47,7 +47,7 @@ X-Ray DXR is an independent solo project. Any financial support directly acceler
   * **NVIDIA Reflex** (`Off` / `On` / `On + Boost`) + **DLSS 4.5 Frame Generation** (2× / 3× / 4× Multi-Frame Generation + Dynamic MFG on RTX 40/50 via Streamline 2.14).
   * **AMD FidelityFX FSR 3.1 Frame Generation** (works across NVIDIA, AMD, and Intel GPUs with HUD-less UI separation).
   * **Intel XeSS Frame Generation + XeLL** (works across NVIDIA, AMD, and Intel GPUs with `BACKBUFFER_HUDLESS` crisp non-doubling crosshairs & HUD).
-* **SHARC, 3D Volumetrics & Atmospheric Fog:** world-space Spatial Hash Radiance Cache, 3D froxel volumetric lighting (sun shafts, stable anti-aliased spotlight/flashlight cones, campfires, anomalies, plus **Lab X-18 `MT_3DFLUIDVOLUME`** swirling local fog), and horizon-matched aerial perspective fog.
+* **SHARC, 3D Volumetrics & Atmospheric Fog:** world-space Spatial Hash Radiance Cache, 3D froxel volumetric lighting (sun shafts, stable anti-aliased spotlight/flashlight cones, campfires, anomalies), and horizon-matched aerial perspective fog.
 * **Weather, Puddles, POM & Authentic Effects:**
   * **1024×1024 Priority-Flood Hydrological 3D Puddles** computed from real level terrain geometry with refraction, depth absorption, rain ripples, and cavity wetness.
   * **AAA Metric Relief Parallax Occlusion Mapping (POM)** with self-shadowing across terrain and world geometry.
