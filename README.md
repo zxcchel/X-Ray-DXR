@@ -51,7 +51,7 @@ X-Ray DXR is an independent solo project. Any financial support directly acceler
 * **Weather, Puddles, POM & Authentic Effects:**
   * **1024×1024 Priority-Flood Hydrological 3D Puddles** computed from real level terrain geometry with refraction, depth absorption, rain ripples, and cavity wetness.
   * **AAA Metric Relief Parallax Occlusion Mapping (POM)** with self-shadowing across terrain and world geometry.
-  * **Time-of-day & 2-layer weather clouds parity** with original S.T.A.L.K.E.R., live Perlin wind gusts on grass & trunk-locked tree canopies, 3-octave water waves, ray-traced **Bloodsucker Optical Cloak** refraction, **18-EV Eye Adaptation & Filmic Tonemapping** (`AgX`, `ACES`, `PBR Neutral`, `Uncharted 2`, `Gran Turismo`), authentic radiation TV-static post-process, bokeh DoF, and 3D bullet tracers.
+  * **Time-of-day & 2-layer weather clouds parity** with original S.T.A.L.K.E.R., live Perlin wind gusts on grass & trunk-locked tree canopies, 3-octave water waves, **18-EV Eye Adaptation & Filmic Tonemapping** (`AgX`, `ACES`, `PBR Neutral`, `Uncharted 2`, `Gran Turismo`), authentic radiation TV-static post-process, bokeh DoF, and 3D bullet tracers.
 * **Real-Time Control Panel (`Insert`):** tweak denoiser/upscaler, Frame Generation, Reflex, ReSTIR GI, bounces, lighting, puddles, POM, fog, volumetrics, and color grading live in-game, with a pre-tuned author config included by default.
 
 ---
